@@ -636,12 +636,81 @@ function duskFromLink(url){
   source:'DUSK product link (provisional)',url};
 }
 
+/* IKEA product links contain both a product name and article number.
+   Return a provisional guide immediately, even when Supabase is unreachable.
+   Never invent a photograph or quote a complex configuration as a fixed price. */
+function ikeaFromLink(url){
+ let u;
+ try{u=new URL(url)}catch{return null;}
+ if(!/^(?:www\.)?ikea\.com$/i.test(u.hostname))return null;
+ let path;
+ try{path=decodeURIComponent(u.pathname)}catch{return null;}
+ const match=path.match(/^\/gb\/en\/p\/([a-z0-9-]{3,220})-s?(\d{8})\/?$/i);
+ if(!match)return null;
+ const words=match[1].split('-').filter(Boolean);
+ const family=words.shift().toUpperCase();
+ const title='IKEA '+family+(words.length?' '+words.join(' '):'');
+ const guide=legacyGuide({title,type:title});
+ return {ok:true,retailer:'IKEA',identified:true,title,image:'',
+  type:Number.isFinite(guide)?'Furniture assembly':'Manual estimate',
+  unitPrice:Number.isFinite(guide)?guide:null,quoteToken:null,
+  manualReview:true,source:'IKEA product link (provisional)',productCode:match[2],url};
+}
+let ikeaLookupSequence=0;
+async function enrichIkeaProduct(local,sequence){
+ const url=local.url;
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),12000);
+ const isCurrent=()=>sequence===ikeaLookupSequence&&lastRecognised?.url===url&&getLink($('productLink').value)===url;
+ try{
+  const remote=await fetchLookup('recognise-furniture',url,controller.signal);
+  if(remote.identified){
+   const photos=[remote.image,...(Array.isArray(remote.images)?remote.images:[])].filter(Boolean);
+   const family=local.title.split(' ')[1];
+   const verifiedTitle=typeof remote.title==='string'&&remote.title.toUpperCase().includes(family)&&
+      !/access denied|captcha|not confidently|product link needed/i.test(remote.title);
+   // Do not reprice items after they have been added to the basket.
+   if(verifiedTitle){
+    let changed=false;
+    for(const item of basket)if(item.url===url&&item.title===local.title){item.title=remote.title;changed=true;}
+    if(changed){store();renderBasket();}
+   }
+   if(photos.length)displayPhotoOnly(url,photos);
+   if(isCurrent()){
+    const guide=Number.isFinite(local.unitPrice)?local.unitPrice:remote.unitPrice;
+    showResult({...local,title:verifiedTitle?remote.title:local.title,
+     type:remote.type||local.type,image:photos[0]||'',images:photos,
+     unitPrice:Number.isFinite(guide)?guide:null,
+     source:verifiedTitle?'IKEA product details (provisional)':local.source},countQty('linkQty'));
+    setLookupStatus(photos.length?
+     'IKEA item identified. Add it to your basket; we will confirm the final price.':
+     'IKEA link recognised. A product photo is unavailable; we will confirm the details.','success');
+   }
+  }else if(isCurrent()){
+   setLookupStatus('IKEA link recognised. Add it for a guide estimate or manual quote.','success');
+  }
+ }catch(err){
+  console.info('IKEA background lookup unavailable; keeping the provisional result.');
+  if(isCurrent())setLookupStatus('IKEA link recognised. Add it to your basket; a product photo is temporarily unavailable.','success');
+ }finally{clearTimeout(timeout);}
+}
+
 async function lookup(event){
  event.preventDefault();if(lookupBusy)return;
  const url=getLink($('productLink').value);
  if(!url){setLookupStatus('Please paste a complete HTTPS product link.','error');return;}
  const qty=countQty('linkQty');$('productResult').hidden=true;lastRecognised=null;setManualFallback(false);lookupBusy=true;
  $('analyseBtn').disabled=true;$('analyseBtn').textContent='Checking product…';
+ const ikea=ikeaFromLink(url);
+ if(ikea){
+  const sequence=++ikeaLookupSequence;
+  showResult(ikea,qty);
+  setLookupStatus('IKEA link recognised. Add it to your basket; we will confirm the exact item and price.','success');
+  lookupBusy=false;$('analyseBtn').disabled=false;
+  $('analyseBtn').innerHTML='Check my item <span aria-hidden="true">↗</span>';
+  if(config.SUPABASE_URL)void enrichIkeaProduct(ikea,sequence);
+  return;
+ }
  // DUSK can be recognised from its URL immediately, without holding the form up for a photo.
  // The separate image function runs in the background and never blocks another item.
  const dusk=duskFromLink(url);
