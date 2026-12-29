@@ -14,19 +14,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <script>
-    // The seasonal offer is based on the calendar date in the UK, not the device timezone.
-    // Ends automatically at 23:59 UK time on 31 December 2026.
-    (function(){
-      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
-        timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'
-      }).formatToParts(new Date()).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
-      const date = `${parts.year}-${parts.month}-${parts.day}`;
-      const active = date >= '2026-11-23' && date <= '2026-12-31';
-      window.FOX_CHRISTMAS = Object.freeze({active,discount:0.20,starts:'23 November 2026',ends:'31 December 2026'});
-      document.documentElement.classList.toggle('holiday-live',active);
-    })();
-  </script>
   <style>
 :root{--orange:#f87318;--orange-dark:#d95908;--ink:#201d1a;--muted:#766f68;--cream:#fcf9f5;--line:#eae4dd;--peach:#fff0e4;--shadow:0 18px 60px rgba(35,29,23,.065)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--cream);color:var(--ink);font-family:'DM Sans',Arial,sans-serif;font-size:14px}a{color:inherit;text-decoration:none}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}img{max-width:100%}h1,h2,h3,p{margin-top:0}h1,h2,h3{font-family:Manrope,Arial,sans-serif}input,select,textarea{min-width:0;max-width:100%;width:100%;padding:13px 14px;border:1px solid #dcd5cc;border-radius:11px;background:#fff;color:var(--ink);outline:0}input:focus,select:focus,textarea:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgba(248,115,24,.13)}textarea{resize:vertical}input[type=number]{appearance:textfield;-moz-appearance:textfield}input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.label{display:block;color:#48413a;font-size:11px;font-weight:800;margin-bottom:8px}.label span{color:var(--orange)}.button{border:0;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:18px;font-size:12px;font-weight:800;padding:15px 19px;white-space:nowrap;transition:transform .14s,background .14s}.button:not(:disabled):hover{transform:translateY(-1px)}.button-orange{background:var(--orange);color:#fff}.button-orange:hover{background:var(--orange-dark)}.button-dark{background:var(--ink);color:white}.button-dark:hover{background:#39312b}.button-quiet{border:1px solid #e9d5c5;background:#fff;color:var(--orange-dark)}.button-quiet:hover{background:var(--peach)}
@@ -179,108 +166,6 @@
 }
 
 
-/* Christmas 2026 seasonal styling: festive without altering the brand/header. */
-.christmas-ribbon{display:none;background:#174c3d;color:#fff;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;text-align:center;padding:12px 20px;border-bottom:2px solid #ccad68;font-size:12px;line-height:1.5;letter-spacing:.1px}
-.holiday-live .christmas-ribbon{display:flex}
-.christmas-ribbon .ribbon-kicker{font-size:10px;letter-spacing:1.6px;font-weight:900;color:#f7dfb0}
-.christmas-ribbon strong{font:800 18px/1.15 Manrope,Arial,sans-serif;color:#fff;white-space:nowrap}
-.christmas-ribbon .ribbon-copy{color:#f2ece3}
-.christmas-ribbon .ribbon-spark{font-size:18px;color:#f7d79a;line-height:1}
-.holiday-live body{background:#fcfaf6}
-.holiday-live .hero{position:relative;background:radial-gradient(circle at 84% 10%,#e7f3e8 0,transparent 36%),radial-gradient(circle at 16% 90%,#ffe8d2 0,transparent 46%),linear-gradient(108deg,#fff9f1,#eff6ed);}
-.holiday-live .hero:after{content:"✦   ·  ✧   ·   ✦";pointer-events:none;position:absolute;top:18px;right:5%;font-size:14px;letter-spacing:13px;color:#baa46d;opacity:.55}
-.holiday-live .hero-art-halo{background:radial-gradient(circle,#ffeedc 0%,#e6efe4 52%,transparent 72%)}
-.holiday-live .section-index{color:#23705a}
-.holiday-live .hero .eyebrow{color:#246048}
-.holiday-live .service-panel{border-color:#e4e6d9}
-.holiday-live .main-sections .section-heading h2 span{color:#d96013}
-.christmas-highlight{display:none;align-items:center;flex-wrap:wrap;gap:9px;margin-top:15px;padding:11px 15px;border:1px solid #d7e4d7;border-radius:12px;background:#fffefa;max-width:max-content;box-shadow:0 5px 18px rgba(23,76,61,.06)}
-.holiday-live .christmas-highlight{display:flex}
-.christmas-highlight .holiday-icon{font-size:22px}
-.christmas-highlight strong{color:#154b3a;font-size:13px;font-weight:900}
-.christmas-highlight small{font-size:11px;color:#6d665f}
-.holiday-live .hero .hero-sticker{border-color:#c9dac8}
-.christmas-promise-holiday{display:none}
-.holiday-live .christmas-promise-holiday{display:inline}
-.holiday-live .christmas-promise-regular{display:none}
-.christmas-terms{display:none;color:#496d5b;font-size:12px;line-height:1.5;margin-top:12px}
-.holiday-live .christmas-terms{display:block}
-.basket-holiday-note{display:none;margin:14px 20px 0;padding:10px 12px;border-radius:11px;background:#e9f3ea;color:#22563e;font-size:12px;font-weight:700;text-align:center}
-.holiday-live .basket-holiday-note{display:block}
-.old-price{text-decoration:line-through;color:#89817a;font-weight:500;font-size:.87em;margin-right:8px;white-space:nowrap}
-.holiday-live .basket-price strong{color:#1d6c50}
-.total-line.christmas-saving{color:#186347}
-.total-line.christmas-saving strong{color:#16704d}
-.holiday-live .simple-promise{border-color:#d4e5d9}
-.holiday-live .mobile-bar{border-top-color:#d2e2d3}
-@media(max-width:610px){
- .christmas-ribbon{padding:10px 12px;gap:3px 9px;font-size:10.5px}
- .christmas-ribbon strong{font-size:17px}
- .christmas-ribbon .ribbon-copy{flex-basis:100%}
- .christmas-ribbon .ribbon-spark{font-size:15px}
- .holiday-live .hero:after{font-size:10px;right:0;top:8px;letter-spacing:8px}
- .christmas-highlight{padding:10px 12px;margin-top:12px;width:100%;max-width:390px}
- .christmas-highlight strong{font-size:12px}
- .christmas-highlight small{font-size:10px}
- .basket-holiday-note{margin:9px 14px 0;font-size:11px}
-}
-@media(prefers-reduced-motion:reduce){.holiday-live *{scroll-behavior:auto}}
-
-
-/* Extra festive polish: gentle falling snow + tasteful Santa hats. */
-html.holiday-live body{position:relative}
-html.holiday-live body::before,
-html.holiday-live body::after{
-  content:"";
-  position:fixed;
-  inset:0;
-  pointer-events:none;
-  z-index:19;
-  opacity:.72;
-  background-repeat:repeat;
-}
-html.holiday-live body::before{
-  background-image:
-    radial-gradient(circle at 20px 20px, rgba(255,255,255,.95) 0 2px, transparent 2.4px),
-    radial-gradient(circle at 70px 50px, rgba(255,255,255,.88) 0 1.8px, transparent 2.2px),
-    radial-gradient(circle at 120px 30px, rgba(255,255,255,.9) 0 1.4px, transparent 1.8px),
-    radial-gradient(circle at 160px 75px, rgba(255,255,255,.82) 0 1.5px, transparent 1.9px);
-  background-size:180px 140px;
-  animation:foxSnowFall 22s linear infinite;
-}
-html.holiday-live body::after{
-  background-image:
-    radial-gradient(circle at 35px 15px, rgba(255,255,255,.82) 0 1.4px, transparent 1.8px),
-    radial-gradient(circle at 100px 70px, rgba(255,255,255,.76) 0 2.2px, transparent 2.7px),
-    radial-gradient(circle at 145px 30px, rgba(255,255,255,.72) 0 1.2px, transparent 1.7px),
-    radial-gradient(circle at 175px 110px, rgba(255,255,255,.88) 0 2px, transparent 2.5px);
-  background-size:220px 180px;
-  animation:foxSnowFallSlow 34s linear infinite;
-  opacity:.55;
-}
-@keyframes foxSnowFall{from{transform:translate3d(0,-140px,0)}to{transform:translate3d(-24px,140px,0)}}
-@keyframes foxSnowFallSlow{from{transform:translate3d(0,-180px,0)}to{transform:translate3d(30px,180px,0)}}
-/* Keep the existing fixed basket drawer, sticky header and fixed mobile basket bar.
-   The falling snow uses its own pointer-events:none fixed pseudo-elements. */
-html.holiday-live .brand,
-html.holiday-live .hero-art{position:relative}
-html.holiday-live .hero::before{
-  content:"";
-  position:absolute;
-  inset:0;
-  pointer-events:none;
-  background:linear-gradient(180deg, rgba(255,255,255,.22), transparent 28%);
-}
-@media (max-width:610px){
-  html.holiday-live body::before{background-size:135px 115px;opacity:.64}
-  html.holiday-live body::after{background-size:170px 150px;opacity:.48}
-}
-@media (prefers-reduced-motion:reduce){
-  html.holiday-live body::before,
-  html.holiday-live body::after{animation:none}
-}
-
-
 /* Launch polish: direct WhatsApp contact alongside existing estimate CTA. */
 .hero-action-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;max-width:100%}
 .hero-action-row .hero-cta{margin:0}
@@ -374,20 +259,12 @@ html.holiday-live .hero::before{
     </div>
   </header>
 
-  <div class="christmas-ribbon" id="christmasRibbon" role="note">
-    <span class="ribbon-spark" aria-hidden="true">✦</span>
-    <span class="ribbon-kicker">CHRISTMAS SPECIAL</span>
-    <strong>20% OFF</strong>
-    <span class="ribbon-copy">Listed assembly &amp; mounting labour · until 31 December</span>
-    <span class="ribbon-spark" aria-hidden="true">✦</span>
-  </div>
   <main id="top">
     <section class="hero">
       <div class="hero-copy">
         <div class="eyebrow"><span class="eyebrow-line"></span> THE SMALL JOB SPECIALISTS</div>
         <h1>Small jobs.<br><span>Big relief.</span></h1>
         <p>Flat-pack furniture, TVs, shelves, mirrors and all those little jobs you haven't got round to. Get an estimate online and request a convenient visit.</p>
-        <div class="christmas-highlight"><span class="holiday-icon" aria-hidden="true">🎄</span><span><strong>Christmas savings: 20% off labour</strong><br><small>Automatically applied to listed services until 31 December 2026</small></span></div>
         <div class="trust-list"><span>✓ Clear estimates</span><span>✓ Travel included</span><span>✓ Friendly local service</span></div>
         <div class="hero-action-row">
           <a class="button button-dark hero-cta" href="#link-estimate">Get a furniture estimate <span aria-hidden="true">↗</span></a>
@@ -416,7 +293,6 @@ html.holiday-live .hero::before{
             <div class="lookup-options"><label for="linkQty">Quantity <input id="linkQty" type="number" min="1" max="20" value="1"></label><label class="grow" for="linkDetails">Anything we should know? <input id="linkDetails" maxlength="350" placeholder="Optional, e.g. extra drawers"></label></div>
           </form>
           <p class="support-text">Works best with the full product page URL. Estimates are for assembly labour, not the cost of the furniture.</p>
-          <p class="christmas-terms">🎁 Christmas savings are reflected in guide prices where we can identify an item. Unknown items are quoted personally, with any eligible Christmas discount confirmed by us.</p>
           <div id="lookupStatus" class="lookup-status" role="status" aria-live="polite"></div>
           <div id="productResult" class="product-result" hidden></div>
           <div class="manual-fallback" id="manualFallback" hidden><div><strong>Item not recognised?</strong><small>No problem — add the link and we’ll check the product ourselves.</small></div><button id="manualLinkBtn" class="button button-quiet" type="button">Add link for manual quote <span aria-hidden="true">+</span></button></div>
@@ -437,7 +313,7 @@ html.holiday-live .hero::before{
         <div class="section-heading"><span class="section-index">04 / Something else?</span><h2 id="otherTitle">Not on the list? <span>We're all ears.</span></h2><p>Describe your job below and we'll come back with a personalised price. You can combine it with other jobs in your basket.</p></div>
         <div class="other-form"><label class="label" for="otherDetails">Tell us about your job</label><textarea id="otherDetails" rows="3" maxlength="500" placeholder="E.g. adjust three wardrobe doors, fit new handles and hang a large mirror..."></textarea><button id="otherAdd" class="button button-dark" type="button">Add to basket for a quote <span aria-hidden="true">+</span></button></div>
       </section>
-      <div class="simple-promise"><strong>Good to know.</strong><span class="christmas-promise-regular">Our £40 minimum assembly price applies. A £25 callout is added if the known work subtotal is under £100. Travel is included. All bookings and prices are confirmed by us before work is agreed.</span><span class="christmas-promise-holiday">Our standard minimum assembly price is £40 before promotions. During the Christmas offer, 20% is taken off listed labour prices. The £25 callout fee remains unchanged and applies only when the standard pre-discount work subtotal is under £100. Travel is included. The offer applies to booking requests sent from 23 November to 31 December 2026; manual quotes and appointments are confirmed by us.</span></div>
+      <div class="simple-promise"><strong>Good to know.</strong><span>Our £40 minimum assembly price applies. A £25 callout is added if the known work subtotal is under £100. Travel is included. All bookings and prices are confirmed by us before work is agreed.</span></div>
     </div>
   </main>
 
@@ -453,7 +329,6 @@ html.holiday-live .hero::before{
   <div id="basketOverlay" class="overlay" hidden></div>
   <aside class="basket-drawer" id="basketDrawer" aria-labelledby="basketHeading" aria-hidden="true">
     <div class="drawer-header"><div><span class="section-index">YOUR REQUEST</span><h2 id="basketHeading">Your basket<span class="orange">.</span></h2></div><button id="closeBasket" class="close-button" type="button" aria-label="Close basket">×</button></div>
-    <div class="basket-holiday-note">🎁 20% Christmas discount automatically applied to priced labour · Ends 31 Dec</div>
     <div class="drawer-scroll"><div id="basketItems" class="basket-items"></div><div id="basketTotals" class="basket-totals"></div>
       <div class="checkout" id="checkout"><h3>Request your booking</h3><p>Tell us how to reach you. We'll review the details and confirm availability and the final price.</p>
         <form id="bookingForm">
@@ -549,10 +424,7 @@ const CATALOGUE={
 const $=id=>document.getElementById(id);
 const config=window.FOX_CONFIG||{};
 const money=n=>'£'+Number(n||0).toFixed(2);
-const CHRISTMAS=window.FOX_CHRISTMAS||{active:false,discount:0};
 const roundCash=n=>Math.round((n+Number.EPSILON)*100)/100;
-const salePrice=n=>roundCash(Number(n)*(CHRISTMAS.active?1-CHRISTMAS.discount:1));
-const priceWithOfferHTML=n=>CHRISTMAS.active?`<del class="old-price">${money(n)}</del><strong>${money(salePrice(n))}</strong>`:money(n);
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const countQty=id=>{const n=Number($(id).value);return Number.isInteger(n)?Math.min(20,Math.max(1,n)):1;};
 const getLink=s=>{try{const x=new URL(String(s).trim());if(x.protocol!=='https:'||x.username||x.password)return null;return x.href;}catch{return null;}};
@@ -561,14 +433,12 @@ try{const raw=JSON.parse(localStorage.getItem('fox-basket-v2')||'[]');if(Array.i
 function store(){try{localStorage.setItem('fox-basket-v2',JSON.stringify(basket));}catch{/* private mode */}}
 function totals(){
  const subtotal=roundCash(basket.reduce((n,x)=>n+(Number.isFinite(x.unitPrice)?x.unitPrice*x.qty:0),0));
- const discount=CHRISTMAS.active?roundCash(subtotal*CHRISTMAS.discount):0;
- const discountedSubtotal=roundCash(subtotal-discount);
  const unknown=basket.some(x=>x.unitPrice===null||x.manualReview);
- // Keep callout eligibility based on STANDARD basket subtotal; the offer must not create an extra fee.
+ // A £25 callout applies to known work subtotals below £100.
  const callout=subtotal>0&&subtotal<100?25:0;
- return {subtotal,discount,discountedSubtotal,unknown,callout,total:roundCash(discountedSubtotal+callout),count:basket.reduce((n,x)=>n+x.qty,0)};
+ return {subtotal,unknown,callout,total:roundCash(subtotal+callout),count:basket.reduce((n,x)=>n+x.qty,0)};
 }
-function initSelect(id,group){const el=$(id);for(const [key,[name,price,g]] of Object.entries(CATALOGUE)){if(g!==group)continue;const op=document.createElement('option');op.value=key;op.textContent=CHRISTMAS.active?`${name} — ${money(salePrice(price))} (was ${money(price)})`:`${name} — ${money(price)}`;el.append(op);}}
+function initSelect(id,group){const el=$(id);for(const [key,[name,price,g]] of Object.entries(CATALOGUE)){if(g!==group)continue;const op=document.createElement('option');op.value=key;op.textContent=`${name} — ${money(price)}`;el.append(op);}}
 function add(item,openDrawer=true){
  if(basket.length>=30){alert('Please contact us directly for a basket this large.');return false;}
  basket.push({...item,uid:(globalThis.crypto?.randomUUID?.() || ('item-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)))});store();renderBasket();
@@ -650,9 +520,9 @@ function showResult(data,qty){
  lastRecognised=product;
  const note=signed?(review?'Starting estimate — manual confirmation needed.':'Estimated assembly labour, subject to confirmation.'):
    price!==null?'Guide only. We will confirm this item’s price before booking.':'Price to be confirmed manually.';
- const priceText=signed?money(salePrice(price*qty)):(price!==null?'Guide '+money(salePrice(price*qty)):'Manual quote');
- const qtyText=price!==null?`${qty} × ${money(salePrice(price))}${CHRISTMAS.active?' (Christmas offer)':''}`:'';
- el.innerHTML=`${productImage(product.imageOptions.length?product.imageOptions:product.image)}<div class="product-result-main"><div class="product-result-title">${escapeHTML(product.title)}</div><div class="product-result-sub">${escapeHTML(product.type)} · ${escapeHTML(data.source||'Product link')}</div><div class="result-price">${CHRISTMAS.active&&price!==null?`<del class="old-price">${money(price*qty)}</del>`:''}${escapeHTML(priceText)} <small>${escapeHTML(qtyText)}</small></div><div class="product-result-sub">${escapeHTML(note)}</div><div class="result-buttons"><button type="button" id="addRecognised" class="button button-orange">Add to basket +</button></div></div>`;
+ const priceText=signed?money(price*qty):(price!==null?'Guide '+money(price*qty):'Manual quote');
+ const qtyText=price!==null?`${qty} × ${money(price)}`:'';
+ el.innerHTML=`${productImage(product.imageOptions.length?product.imageOptions:product.image)}<div class="product-result-main"><div class="product-result-title">${escapeHTML(product.title)}</div><div class="product-result-sub">${escapeHTML(product.type)} · ${escapeHTML(data.source||'Product link')}</div><div class="result-price">${escapeHTML(priceText)} <small>${escapeHTML(qtyText)}</small></div><div class="product-result-sub">${escapeHTML(note)}</div><div class="result-buttons"><button type="button" id="addRecognised" class="button button-orange">Add to basket +</button></div></div>`;
  $('addRecognised').addEventListener('click',()=>{
   if(!lastRecognised||getLink($('productLink').value)!==lastRecognised.url)return;
   const entry={...lastRecognised,details:$('linkDetails').value.trim(),qty:countQty('linkQty')};
@@ -820,9 +690,9 @@ function basketItemPriceHTML(x){
  if(x.unitPrice===null){
   if(!Number.isFinite(x.guidePrice))return 'Price to be confirmed';
   const before=x.guidePrice*x.qty;
-  return `Guide ${priceWithOfferHTML(before)} · confirmation required`;
+  return `Guide ${money(before)} · confirmation required`;
  }
- return priceWithOfferHTML(x.unitPrice*x.qty);
+ return money(x.unitPrice*x.qty);
 }
 function renderBasket(){
  const t=totals();$('basketCount').textContent=String(t.count);$('mobileCount').textContent=`${t.count} ${t.count===1?'job':'jobs'}`;$('mobileTotal').textContent=t.count?(t.unknown?(t.subtotal>0?`${money(t.total)} + items to quote`:'Price to be confirmed'):money(t.total)):'Your basket is empty';
@@ -841,7 +711,7 @@ function renderBasket(){
    list.append(row);
   }
  }
- $('basketTotals').innerHTML=t.count?`<div class="total-line"><span>Listed work subtotal</span><strong>${money(t.subtotal)}</strong></div>${CHRISTMAS.active?`<div class="total-line christmas-saving"><span>🎄 Christmas discount (20%)</span><strong>−${money(t.discount)}</strong></div><div class="total-line"><span>Discounted work subtotal</span><strong>${money(t.discountedSubtotal)}</strong></div>`:''}<div class="total-line"><span>Callout fee${t.discountedSubtotal===0?' (pending)':''}</span><strong>${t.discountedSubtotal===0&&t.unknown?'To confirm':money(t.callout)}</strong></div><div class="total-line"><span>Travel</span><strong>Included</strong></div><div class="total-line final"><span>Current estimate</span><strong>${t.unknown&&t.discountedSubtotal===0?"To confirm":money(t.total)}</strong></div><p class="total-note">${t.unknown?'Some items still need a manual price. The final total and callout fee will be confirmed after review. ':'All totals are estimates until confirmed by Fox Fix & Finish.'}${CHRISTMAS.active?' Christmas offer: requests sent by 31 Dec 2026; labour discount excludes the £25 callout fee.':''}</p>`:'';
+ $('basketTotals').innerHTML=t.count?`<div class="total-line"><span>Listed work subtotal</span><strong>${money(t.subtotal)}</strong></div><div class="total-line"><span>Callout fee${t.subtotal===0?' (pending)':''}</span><strong>${t.subtotal===0&&t.unknown?'To confirm':money(t.callout)}</strong></div><div class="total-line"><span>Travel</span><strong>Included</strong></div><div class="total-line final"><span>Current estimate</span><strong>${t.unknown&&t.subtotal===0?"To confirm":money(t.total)}</strong></div><p class="total-note">${t.unknown?'Some items still need a manual price. The final total and callout fee will be confirmed after review. ':'All totals are estimates until confirmed by Fox Fix & Finish.'}</p>`:'';
  $('checkout').hidden=!t.count;
  $('submitBooking').disabled=!t.count;
 }
@@ -849,14 +719,14 @@ function fallbackMessage(form){
  const entries=basket.map(x=>{
   const before=Number.isFinite(x.unitPrice)?x.unitPrice*x.qty:null;
   const guide=Number.isFinite(x.guidePrice)?x.guidePrice*x.qty:null;
-  const figure=before===null?(guide===null?'Manual quote':`Guide ${money(salePrice(guide))} (subject to confirmation)`):
-   (CHRISTMAS.active?`${money(before)} -> ${money(salePrice(before))} (20% Christmas discount)`:money(before));
+  const figure=before===null?(guide===null?'Manual quote':`Guide ${money(guide)} (subject to confirmation)`):
+   money(before);
   return `${x.qty} × ${x.title} — ${figure}${x.url?'\n'+x.url:''}${x.details?'\nNotes: '+x.details:''}`;
  }).join('\n\n');
  const total=totals();
- const offer=CHRISTMAS.active?`Christmas offer (requests sent by 31 Dec 2026): 20% off listed labour, callout excluded.\nStandard work subtotal: ${money(total.subtotal)}\nChristmas discount: -${money(total.discount)}\nDiscounted known work subtotal: ${money(total.discountedSubtotal)}\n`:
-  `Known work subtotal: ${money(total.subtotal)}\n`;
- return `Hi Fox Fix & Finish, I'd like to request a booking.\n\n${entries}\n\n${offer}Provisional callout: ${money(total.callout)}\nCurrent known estimate: ${total.unknown&&total.discountedSubtotal===0?'To confirm':money(total.total)}${total.unknown?' + manual items to quote':''}\n\nName: ${form.get('name')||''}\nPhone: ${form.get('phone')||''}\nEmail: ${form.get('email')||''}\nPostcode: ${form.get('postcode')||''}\nPreferred date/time: ${form.get('preferredDate')||'Flexible'} / ${form.get('preferredTime')||'Flexible'}\nContact by: ${form.get('contactMethod')||''}\nNotes: ${form.get('notes')||''}\n\nPlease review and confirm the final price and availability.`;
+ const summary=`Known work subtotal: ${money(total.subtotal)}
+`;
+ return `Hi Fox Fix & Finish, I'd like to request a booking.\n\n${entries}\n\n${summary}Provisional callout: ${money(total.callout)}\nCurrent known estimate: ${total.unknown&&total.subtotal===0?'To confirm':money(total.total)}${total.unknown?' + manual items to quote':''}\n\nName: ${form.get('name')||''}\nPhone: ${form.get('phone')||''}\nEmail: ${form.get('email')||''}\nPostcode: ${form.get('postcode')||''}\nPreferred date/time: ${form.get('preferredDate')||'Flexible'} / ${form.get('preferredTime')||'Flexible'}\nContact by: ${form.get('contactMethod')||''}\nNotes: ${form.get('notes')||''}\n\nPlease review and confirm the final price and availability.`;
 }
 function setFeedback(text,kind){$('bookingFeedback').textContent=text;$('bookingFeedback').className='booking-feedback '+(kind||'');}
 function contactButtonLabel(method){
