@@ -273,6 +273,8 @@
 .estimate-choice .label{grid-column:1/-1;margin:0}
 .estimate-choice .button{min-height:44px}
 @media(max-width:610px){.estimate-choice{grid-template-columns:1fr}.estimate-choice .button{width:100%}}
+
+.product-photo-placeholder{font-size:11px!important;color:#877d73!important;text-align:center;line-height:1.3;padding:5px;font-weight:700;overflow-wrap:anywhere}
 </style>
 
 </head>
@@ -492,12 +494,14 @@ function showManualLookupFailure(message){
  lastRecognised=null;$('productResult').hidden=true;$('productResult').innerHTML='';
  setManualFallback(true);setLookupStatus(message,'error');
 }
-function productImage(image,cls='result-image'){
+const productPhotoCache=new Map();
+const productPhotoPending=new Set();
+function productImage(image,cls='result-image',pending=false){
  // Supports the original single image (IKEA) and a list of exact retailer images.
  const choices=(Array.isArray(image)?image:[image]).map(getLink).filter(Boolean).slice(0,8);
- const fallback=`<div class="${cls} result-placeholder" aria-hidden="true">📦</div>`;
+ const fallback=`<div class="${cls} result-placeholder product-photo-placeholder">${pending?'Checking photo…':'Photo unavailable'}</div>`;
  if(!choices.length)return fallback;
- return `<img class="${cls}" src="${escapeHTML(choices[0])}" data-photo-options="${escapeHTML(JSON.stringify(choices.slice(1)))}" alt="Product photograph from the retailer" referrerpolicy="no-referrer" loading="lazy" onerror="try{const a=JSON.parse(this.dataset.photoOptions||'[]');if(a.length){this.dataset.photoOptions=JSON.stringify(a.slice(1));this.src=a[0];}else{this.replaceWith(Object.assign(document.createElement('div'),{className:'${cls} result-placeholder',textContent:'📦'}));}}catch(e){this.replaceWith(Object.assign(document.createElement('div'),{className:'${cls} result-placeholder',textContent:'📦'}));}">`;
+ return `<img class="${cls}" src="${escapeHTML(choices[0])}" data-photo-options="${escapeHTML(JSON.stringify(choices.slice(1)))}" alt="Product photograph from the retailer" referrerpolicy="no-referrer" loading="lazy" onerror="try{const a=JSON.parse(this.dataset.photoOptions||'[]');if(a.length){this.dataset.photoOptions=JSON.stringify(a.slice(1));this.src=a[0];}else{this.replaceWith(Object.assign(document.createElement('div'),{className:'${cls} result-placeholder product-photo-placeholder',textContent:'Photo unavailable'}));}}catch(e){this.replaceWith(Object.assign(document.createElement('div'),{className:'${cls} result-placeholder product-photo-placeholder',textContent:'Photo unavailable'}));}">`;
 }
 const GUIDE_TYPES={
  'small-unit':['Bedside table / small unit',40],'coffee-table':['Coffee / side table',40],
@@ -603,8 +607,10 @@ function showResult(data,qty){
  const signed=hasPrice&&typeof data.quoteToken==='string'&&data.quoteToken.length>10;
  const price=hasPrice?Number(data.unitPrice):null;
  const review=!signed||!!data.manualReview;
- const product={kind:signed?'product':'manual',url:data.url||getLink($('productLink').value),
-  title:data.title||'Furniture item — manual review',image:data.image||'',imageOptions:[...new Set([data.image,...(Array.isArray(data.images)?data.images:[])].filter(Boolean))],qty,
+ const key=data.url||getLink($('productLink').value);
+ const photoOptions=[...new Set([data.image,...(Array.isArray(data.images)?data.images:[]),...(productPhotoCache.get(key)||[])].map(getLink).filter(Boolean))];
+ const product={kind:signed?'product':'manual',url:key,
+  title:data.title||'Furniture item — manual review',image:photoOptions[0]||'',imageOptions:photoOptions,qty,
   type:data.type||'Assembly estimate',source:data.source||'Product link',unitPrice:signed?price:null,guidePrice:!signed?price:null,
   manualReview:review,quoteToken:signed?data.quoteToken:null,details:$('linkDetails').value.trim()};
  lastRecognised=product;
@@ -612,17 +618,28 @@ function showResult(data,qty){
    price!==null?'Estimated assembly labour only. Final price and any callout are confirmed by us.':'Select a furniture type below for an approximate labour price, or add it for manual confirmation.';
  const priceText=signed?money(price*qty):(price!==null?'Approx. '+money(price*qty):'Choose furniture type');
  const qtyText=price!==null?`${qty} × ${money(price)}`:'';
- el.innerHTML=`${productImage(product.imageOptions.length?product.imageOptions:product.image)}<div class="product-result-main"><div class="product-result-title">${escapeHTML(product.title)}</div><div class="product-result-sub">${escapeHTML(product.type)} · ${escapeHTML(data.source||'Product link')}</div><div class="result-price">${escapeHTML(priceText)} <small>${escapeHTML(qtyText)}</small></div><div class="product-result-sub">${escapeHTML(note)}</div><div class="result-buttons"><button type="button" id="addRecognised" class="button button-orange">Add to basket +</button></div></div>`;
+ el.innerHTML=`${productImage(product.imageOptions.length?product.imageOptions:product.image,'result-image',productPhotoPending.has(key))}<div class="product-result-main"><div class="product-result-title">${escapeHTML(product.title)}</div><div class="product-result-sub">${escapeHTML(product.type)} · ${escapeHTML(data.source||'Product link')}</div><div class="result-price">${escapeHTML(priceText)} <small>${escapeHTML(qtyText)}</small></div><div class="product-result-sub">${escapeHTML(note)}</div><div class="result-buttons"><button type="button" id="addRecognised" class="button button-orange">Add to basket +</button></div></div>`;
  $('addRecognised').addEventListener('click',()=>{
   if(!lastRecognised||getLink($('productLink').value)!==lastRecognised.url)return;
   const entry={...lastRecognised,details:$('linkDetails').value.trim(),qty:countQty('linkQty')};
   if(add(entry,false))clearLinkAfterAdd();
  });
 }
+function retailerRequestUrl(url){
+ try{
+  const u=new URL(url),h=u.hostname.toLowerCase().replace(/^www\./,'');
+  const variant=u.searchParams.get('piid');
+  if(['ikea.com','wayfair.co.uk','argos.co.uk','amazon.co.uk','amazon.com','dusk.com','habitat.co.uk','dunelm.com','amzn.eu','amzn.to','a.co'].includes(h)){
+   u.search='';u.hash='';
+   if(h==='wayfair.co.uk'&&variant)u.searchParams.set('piid',variant);
+  }
+  return u.href;
+ }catch{return url;}
+}
 async function fetchLookup(endpoint,url,signal){
  const r=await fetch(config.SUPABASE_URL+'/functions/v1/'+endpoint,{method:'POST',
   headers:{'Content-Type':'application/json',...(config.SUPABASE_PUBLISHABLE_KEY?{apikey:config.SUPABASE_PUBLISHABLE_KEY}:{})},
-  body:JSON.stringify({url}),signal});
+  body:JSON.stringify({url:retailerRequestUrl(url)}),signal});
  const result=await r.json().catch(()=>({}));
  if(!r.ok)throw Error(endpoint+': '+(result.error||'HTTP '+r.status));
  if(!result||typeof result!=='object')throw Error('Invalid lookup result');
@@ -633,7 +650,7 @@ async function fetchProductPhoto(url,signal){
  const response=await fetch(config.SUPABASE_URL+'/functions/v1/product-photo',{
   method:'POST',
   headers:{'Content-Type':'application/json',...(config.SUPABASE_PUBLISHABLE_KEY?{apikey:config.SUPABASE_PUBLISHABLE_KEY}:{})},
-  body:JSON.stringify({url}),signal
+  body:JSON.stringify({url:retailerRequestUrl(url)}),signal
  });
  const payload=await response.json().catch(()=>null);
  if(!response.ok||!payload?.ok)return null;
@@ -643,33 +660,43 @@ async function fetchProductPhoto(url,signal){
 function displayPhotoOnly(url,photos){
  const candidates=[...new Set(photos.map(getLink).filter(Boolean))].slice(0,6);
  if(!candidates.length)return;
+ const combined=[...new Set([...candidates,...(productPhotoCache.get(url)||[])])].slice(0,8);
+ if(productPhotoCache.size>=40&&!productPhotoCache.has(url))productPhotoCache.delete(productPhotoCache.keys().next().value);
+ productPhotoCache.set(url,combined);
  // A customer might already have added the item before the photograph arrives.
  // Update that basket item as well, without changing whichever product is now being edited.
  let changed=false;
  for(const item of basket){
-  if(item.url===url&&!item.image){item.image=candidates[0];item.imageOptions=candidates;changed=true;}
+  if(item.url===url){item.image=item.image||combined[0];item.imageOptions=[...new Set([item.image,...(item.imageOptions||[]),...combined])].slice(0,8);changed=true;}
  }
  if(changed){store();renderBasket();}
  if(lastRecognised?.url!==url||getLink($('productLink').value)!==url)return;
- lastRecognised.image=candidates[0];lastRecognised.imageOptions=candidates;
+ lastRecognised.image=lastRecognised.image||combined[0];lastRecognised.imageOptions=[...new Set([lastRecognised.image,...(lastRecognised.imageOptions||[]),...combined])].slice(0,8);
  const result=$('productResult');
  const current=result.querySelector('.result-image');
  if(current){
-  const wrap=document.createElement('div');wrap.innerHTML=productImage(candidates);
+  const wrap=document.createElement('div');wrap.innerHTML=productImage(lastRecognised.imageOptions);
   if(wrap.firstElementChild)current.replaceWith(wrap.firstElementChild);
  }
 }
 async function enrichProductImage(url){
- let host='';try{host=new URL(url).hostname.toLowerCase();}catch{return;}
- // IKEA keeps its original photo source and is never sent to this function.
- if(!['dusk.com','www.dusk.com','argos.co.uk','www.argos.co.uk','wayfair.co.uk','www.wayfair.co.uk','amazon.co.uk','www.amazon.co.uk'].includes(host))return;
+ let host='';try{host=new URL(url).hostname.toLowerCase().replace(/^www\./,'');}catch{return;}
+ if(!config.SUPABASE_URL||!['ikea.com','dusk.com','argos.co.uk','wayfair.co.uk','amazon.co.uk','amazon.com','habitat.co.uk','amzn.eu','amzn.to','a.co'].includes(host))return;
+ if(productPhotoPending.has(url)||productPhotoCache.has(url))return;
+ productPhotoPending.add(url);
+ const controller=new AbortController();
+ let timeout;
  try{
-  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),14500);
-  try{
-   const photo=await fetchProductPhoto(url,controller.signal);
-   if(photo?.image)displayPhotoOnly(url,[photo.image,...(Array.isArray(photo.images)?photo.images:[])]);
-  }finally{clearTimeout(timeout);}
+  const photo=await Promise.race([fetchProductPhoto(url,controller.signal),new Promise((_,reject)=>{timeout=setTimeout(()=>{controller.abort();reject(new Error('Photo lookup timed out'));},15000);})]);
+  if(photo?.image||Array.isArray(photo?.images))displayPhotoOnly(url,[photo.image,...(Array.isArray(photo.images)?photo.images:[])].filter(Boolean));
  }catch(err){console.info('Product photo unavailable; keeping estimate unchanged.');}
+ finally{
+  clearTimeout(timeout);productPhotoPending.delete(url);
+  if(lastRecognised?.url===url&&!lastRecognised.image){
+   const placeholder=$('productResult').querySelector('.product-photo-placeholder');
+   if(placeholder)placeholder.textContent='Photo unavailable';
+  }
+ }
 }
 function combineLookup(existing,incoming){
  // The v2 signed title and price must stay together; the original endpoint may
@@ -712,7 +739,7 @@ function duskFromLink(url){
 function retailerFromLink(url){
  let u;try{u=new URL(url)}catch{return null;}
  const host=u.hostname.toLowerCase().replace(/^www\./,'');
- const brands={'ikea.com':'IKEA','dusk.com':'DUSK','argos.co.uk':'Argos','wayfair.co.uk':'Wayfair','amazon.co.uk':'Amazon','dunelm.com':'Dunelm','johnlewis.com':'John Lewis','habitat.co.uk':'Habitat','therange.co.uk':'The Range','next.co.uk':'Next','very.co.uk':'Very','diy.com':'B&Q','furniturevillage.co.uk':'Furniture Village','dreams.co.uk':'Dreams','oakfurnitureland.co.uk':'Oak Furnitureland','homebase.co.uk':'Homebase','lauraashley.com':'Laura Ashley'};
+ const brands={'ikea.com':'IKEA','dusk.com':'DUSK','argos.co.uk':'Argos','wayfair.co.uk':'Wayfair','amazon.co.uk':'Amazon','amazon.com':'Amazon','dunelm.com':'Dunelm','johnlewis.com':'John Lewis','habitat.co.uk':'Habitat','therange.co.uk':'The Range','next.co.uk':'Next','very.co.uk':'Very','diy.com':'B&Q','furniturevillage.co.uk':'Furniture Village','dreams.co.uk':'Dreams','oakfurnitureland.co.uk':'Oak Furnitureland','homebase.co.uk':'Homebase','lauraashley.com':'Laura Ashley'};
  let path;try{path=decodeURIComponent(u.pathname)}catch{return null;}
  const retailer=brands[host];if(!retailer)return null;
  let slug='',code='';
@@ -722,8 +749,8 @@ function retailerFromLink(url){
  }else if(host==='dusk.com'){
   const m=path.match(/^\/products\/([a-z0-9-]{3,220})\/?$/i);if(!m)return null;slug=m[1];
  }else if(host==='wayfair.co.uk'){
-  const m=path.match(/\/pdp\/([^/]+?)(?:\.html)?\/?$/i);if(!m)return null;slug=m[1].replace(/-[a-z]{1,6}\d{5,}$/i,'');
- }else if(host==='amazon.co.uk'){
+  const m=path.match(/\/pdp\/([^/]+?)-([a-z]{1,6}\d{5,})\.html\/?$/i);if(!m)return null;slug=m[1];code=m[2];
+ }else if(host==='amazon.co.uk'||host==='amazon.com'){
   const m=path.match(/^\/([^/]+)\/dp\/([a-z0-9]{10})(?:\/|$)/i);if(!m)return null;slug=m[1];code=m[2];
  }else if(host==='johnlewis.com'){
   const m=path.match(/\/([^/]+)\/p(\d{4,})\/?$/i);if(!m)return null;slug=m[1];code=m[2];
@@ -766,12 +793,12 @@ async function enrichLinkedProduct(url,local,sequence){
  const controller=new AbortController();activeLookupController=controller;
  let timeout;
  try{
-  const remote=await Promise.race([fetchLookup('recognise-furniture',url,controller.signal),new Promise((_,reject)=>{timeout=setTimeout(()=>{controller.abort();reject(new Error('Product lookup timed out'));},10000);})]);
+  const remote=await Promise.race([fetchLookup('recognise-furniture',url,controller.signal),new Promise((_,reject)=>{timeout=setTimeout(()=>{controller.abort();reject(new Error('Product lookup timed out'));},15000);})]);
   if(!remote.identified||!usefulRemoteTitle(remote.title)||!remoteMatchesLocal(local,remote)){
    if(currentLookup(url,sequence)&&!local?.unitPrice)setLookupStatus('Choose the furniture type below for a guide estimate.','');
    return;
   }
-  const photos=[remote.image,...(Array.isArray(remote.images)?remote.images:[])].map(getLink).filter(Boolean);
+  const photos=[...new Set([remote.image,...(Array.isArray(remote.images)?remote.images:[]),...(productPhotoCache.get(url)||[])].map(getLink).filter(Boolean))];
   // A photo from a successful retailer lookup can also be attached to a previously added item.
   if(photos.length)displayPhotoOnly(url,photos);
   if(!currentLookup(url,sequence))return;
@@ -799,13 +826,13 @@ async function lookup(event){
  $('productResult').hidden=true;lastRecognised=null;setManualFallback(false);
  $('guideCategory').value='';
  const local=retailerFromLink(url);
+ void enrichProductImage(url);
  if(local){
   showResult(local,qty);
   if(!local.unitPrice)setManualFallback(true);
   setLookupStatus(local.unitPrice?'Product link recognised. Approximate labour estimate — final price confirmed by us.':'Product link recognised. Select the furniture type for a guide estimate.','success');
   // DUSK retains its independent photo service; other retailers enrich from their metadata.
-  if(local.retailer==='DUSK'&&local.unitPrice)void enrichProductImage(url);
-  else void enrichLinkedProduct(url,local,sequence);
+  if(local.retailer!=='DUSK'||!local.unitPrice)void enrichLinkedProduct(url,local,sequence);
  }else{
   // Even an opaque retailer SKU need not hold up the customer.
   setManualFallback(true);
@@ -854,7 +881,7 @@ function renderBasket(){
  if(!basket.length){list.innerHTML='<div class="basket-empty"><strong>Your basket is empty</strong>Add a product link or choose a job to get started.</div>';}else{
   for(const x of basket){
    const row=document.createElement('div');row.className='basket-row';
-   const img=x.imageOptions?.length?productImage(x.imageOptions,'basket-thumbnail'):(x.image?productImage(x.image,'basket-thumbnail'):'<div class="basket-thumbnail placeholder" aria-hidden="true">📦</div>');
+   const img=x.imageOptions?.length?productImage(x.imageOptions,'basket-thumbnail'):(x.image?productImage(x.image,'basket-thumbnail'):'<div class="basket-thumbnail placeholder product-photo-placeholder">Photo unavailable</div>');
    row.innerHTML=img+`<div class="basket-body"><strong>${escapeHTML(x.title)}</strong><small>${x.kind==='manual'||x.manualReview?'Manual confirmation required':'Assembly / mounting estimate'}${x.url?` · <a href="${escapeHTML(x.url)}" target="_blank" rel="noopener noreferrer">Product link ↗</a>`:''}</small><div class="basket-price">${basketItemPriceHTML(x)}</div><div class="basket-controls"><button aria-label="Decrease quantity" data-action="decrease">−</button><span>${x.qty}</span><button aria-label="Increase quantity" data-action="increase">+</button><button class="remove-item" data-action="remove">Remove</button></div></div>`;
    row.querySelectorAll('[data-action]').forEach(btn=>btn.addEventListener('click',()=>{
     const action=btn.dataset.action;
