@@ -267,6 +267,12 @@
 .fox-privacy-close:hover,.fox-privacy-close:focus-visible{border-color:var(--orange);color:var(--orange-dark)}
 @media(max-width:610px){.fox-privacy-dialog{max-height:86dvh;padding:22px 18px}.fox-privacy-dialog .privacy-body{padding-right:0}}
 
+
+.estimate-fallback{align-items:stretch;flex-direction:column;gap:12px}
+.estimate-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.estimate-choice .label{grid-column:1/-1;margin:0}
+.estimate-choice .button{min-height:44px}
+@media(max-width:610px){.estimate-choice{grid-template-columns:1fr}.estimate-choice .button{width:100%}}
 </style>
 
 </head>
@@ -314,7 +320,7 @@
           <p class="support-text">Works best with the full product page URL. Estimates are for assembly labour, not the cost of the furniture.</p>
           <div id="lookupStatus" class="lookup-status" role="status" aria-live="polite"></div>
           <div id="productResult" class="product-result" hidden></div>
-          <div class="manual-fallback" id="manualFallback" hidden><div><strong>Item not recognised?</strong><small>No problem — add the link and we’ll check the product ourselves.</small></div><button id="manualLinkBtn" class="button button-quiet" type="button">Add link for manual quote <span aria-hidden="true">+</span></button></div>
+          <div class="manual-fallback estimate-fallback" id="manualFallback" hidden><div><strong>Help us identify your furniture</strong><small>Select the item type for an approximate assembly price, or add the link for a personal quote.</small></div><div class="estimate-choice"><label class="label" for="guideCategory">Furniture type</label><select id="guideCategory"><option value="">Choose furniture type…</option></select><button id="guideCategoryBtn" class="button button-orange" type="button">Show guide estimate</button></div><button id="manualLinkBtn" class="button button-quiet" type="button">Request a manual quote <span aria-hidden="true">+</span></button></div>
         </div>
       </section>
 
@@ -452,10 +458,12 @@ try{const raw=JSON.parse(localStorage.getItem('fox-basket-v2')||'[]');if(Array.i
 function store(){try{localStorage.setItem('fox-basket-v2',JSON.stringify(basket));}catch{/* private mode */}}
 function totals(){
  const subtotal=roundCash(basket.reduce((n,x)=>n+(Number.isFinite(x.unitPrice)?x.unitPrice*x.qty:0),0));
- const unknown=basket.some(x=>x.unitPrice===null||x.manualReview);
- // A £25 callout applies to known work subtotals below £100.
- const callout=subtotal>0&&subtotal<100?25:0;
- return {subtotal,unknown,callout,total:roundCash(subtotal+callout),count:basket.reduce((n,x)=>n+x.qty,0)};
+ const guideSubtotal=roundCash(basket.reduce((n,x)=>n+(!Number.isFinite(x.unitPrice)&&Number.isFinite(x.guidePrice)?x.guidePrice*x.qty:0),0));
+ const unpriced=basket.some(x=>!Number.isFinite(x.unitPrice)&&!Number.isFinite(x.guidePrice));
+ const unknown=basket.some(x=>x.manualReview||!Number.isFinite(x.unitPrice));
+ const estimatedLabour=roundCash(subtotal+guideSubtotal);
+ const callout=estimatedLabour>0&&estimatedLabour<100?25:0;
+ return {subtotal,guideSubtotal,estimatedLabour,unpriced,unknown,callout,total:roundCash(estimatedLabour+callout),count:basket.reduce((n,x)=>n+x.qty,0)};
 }
 function initSelect(id,group){const el=$(id);for(const [key,[name,price,g]] of Object.entries(CATALOGUE)){if(g!==group)continue;const op=document.createElement('option');op.value=key;op.textContent=`${name} — ${money(price)}`;el.append(op);}}
 function add(item,openDrawer=true){
@@ -468,6 +476,7 @@ function addCatalogue(selectId,qtyId){const id=$(selectId).value;if(!CATALOGUE[i
 function setLookupStatus(msg,kind=''){const el=$('lookupStatus');el.textContent=msg;el.className='lookup-status '+kind;}
 function setManualFallback(show){$('manualFallback').hidden=!show;}
 function clearLinkAfterAdd(){
+ $('guideCategory').value='';
  $('productLink').value='';$('linkQty').value='1';$('linkDetails').value='';
  lastRecognised=null;$('productResult').hidden=true;$('productResult').innerHTML='';
  setManualFallback(false);
@@ -475,6 +484,7 @@ function clearLinkAfterAdd(){
 }
 /* Prevent the last recognised item being added after a customer edits their link. */
 function invalidateLinkResult(){
+ if(activeLookupController)activeLookupController.abort();++lookupSequence;
  lastRecognised=null;$('productResult').hidden=true;$('productResult').innerHTML='';
  setManualFallback(false);setLookupStatus('');
 }
@@ -489,42 +499,103 @@ function productImage(image,cls='result-image'){
  if(!choices.length)return fallback;
  return `<img class="${cls}" src="${escapeHTML(choices[0])}" data-photo-options="${escapeHTML(JSON.stringify(choices.slice(1)))}" alt="Product photograph from the retailer" referrerpolicy="no-referrer" loading="lazy" onerror="try{const a=JSON.parse(this.dataset.photoOptions||'[]');if(a.length){this.dataset.photoOptions=JSON.stringify(a.slice(1));this.src=a[0];}else{this.replaceWith(Object.assign(document.createElement('div'),{className:'${cls} result-placeholder',textContent:'📦'}));}}catch(e){this.replaceWith(Object.assign(document.createElement('div'),{className:'${cls} result-placeholder',textContent:'📦'}));}">`;
 }
-function legacyGuide(data){
- // Old IKEA function may still use historical prices. Never pass those as verified prices.
- // Guide amounts come from the current catalogue. Unknown configurations stay manual.
- const t=String((data.title||'')+' '+(data.type||'')).toLowerCase();
- if(/pax|platsa|modular|fitted|corner\s*wardrobe/.test(t))return null;
- if(/wardrobe|armoire/.test(t)){
-  if(/sliding/.test(t))return 150;
-  if(/\b4[- ]?door|four[- ]?door/.test(t))return 160;
-  if(/\b3[- ]?door|three[- ]?door/.test(t))return 125;
-  if(/\b2[- ]?door|two[- ]?door/.test(t))return 95;
-  return null;
- }
- if(/ottoman|gas.lift/.test(t))return 110;
- if(/bunk|high sleeper/.test(t))return 130;
- if(/chest of drawers|drawer chest|\b\d+[- ]drawer/.test(t)){
-  const m=t.match(/\b(\d{1,2})[- ]?drawers?\b/);
-  if(m){const n=Number(m[1]);if(n>=7)return 85;if(n>=5)return 70;return n<=2?40:55;}
-  return 55;
- }
- if(/bedside|nightstand/.test(t))return 40;
- if(/bookcase|bookshelf|kallax/.test(t))return 45;
- if(/\bdesk\b/.test(t))return 55;
- if(/\b(bed frame|bedstead|double bed|king size bed)\b/.test(t))return 65;
- if(/\b(chair|coffee table|side table)\b/.test(t))return 40;
- return null;
+const GUIDE_TYPES={
+ 'small-unit':['Bedside table / small unit',40],'coffee-table':['Coffee / side table',40],
+ 'chair':['Chair',40],'bookcase':['Bookcase / shelving unit',45],
+ 'desk':['Desk / dressing table',55],'drawer-small':['Chest of 1–2 drawers',40],
+ 'drawer-medium':['Chest of 3–4 drawers',55],'drawer-large':['Chest of 5–6 drawers',70],
+ 'drawer-xl':['Chest of 7+ drawers',85],'bed':['Standard bed frame',65],
+ 'storage-bed':['Storage / ottoman bed',110],'bunk-bed':['Bunk bed / high sleeper',130],
+ 'wardrobe-2':['2-door wardrobe',95],'wardrobe-3':['3-door wardrobe',125],
+ 'wardrobe-4':['4+ door wardrobe',160],'wardrobe-sliding':['Sliding door wardrobe',150],
+ 'wardrobe-config':['Wardrobe / modular wardrobe (starting guide)',125],
+ 'dressing-mirror':['Dressing table with mirror / lights',75],
+ 'dining-table':['Dining table',55],'extend-table':['Extending dining table',75],
+ 'tv-unit':['TV / media unit',55],'sideboard':['Sideboard / buffet',65],
+ 'cabinet':['Freestanding cabinet / storage unit',55],'display-cabinet':['Display cabinet',70],
+ 'shoe-storage':['Shoe cabinet / rack',45],'large-shelf':['Large shelving unit',65],
+ 'bench':['Bench / blanket box',45],'sofa':['Sofa / sofa bed',85],
+ 'cot':['Cot / toddler bed',55],'day-bed':['Day bed / trundle bed',85],
+ 'play-kitchen':['Children’s play kitchen',60],'garden-box':['Garden storage box',65],
+ 'garden-set':['Garden furniture set (starting guide)',100],
+ 'kitchen-island':['Kitchen island / trolley',85],'dining-set':['Dining table and chairs (starting guide)',115],
+ 'office-storage':['Filing cabinet / office storage',55],
+ 'room-divider':['Room divider / screen',45]
+};
+function guideByKey(key){
+ const item=GUIDE_TYPES[key];
+ return item?{key,type:item[0],price:item[1]}:null;
 }
+function normaliseFurniture(text){
+ return String(text||'').toLowerCase().replace(/[-_–—]/g,' ').replace(/\s+/g,' ').trim();
+}
+function estimateFurniture(data){
+ const raw=normaliseFurniture(data?.title);
+ const secondary=normaliseFurniture(data?.type);
+ const classifyText=t=>{
+  if(!t||/access denied|captcha|not confidently identified|product link needed|replacement (?:part|handle|drawer|leg)|spare part|sofa cover|mattress protector|desk lamp|table lamp|chair cover|drawer organiser|tabletop only|table top only|wardrobe rail|curtain pole|wall mounting|wall shelf|wall bracket|\bfixings\b|\bhinges\b/.test(t))return null;
+  const pick=(key,mult=1)=>{const g=guideByKey(key);return {...g,price:g.price*mult};};
+  const setMatch=t.match(/(?:set|pack) of (\d{1,2})\b|\b(\d{1,2}) (?:pack|piece set|pcs)\b/);
+  const setQty=setMatch?Math.min(12,Math.max(1,Number(setMatch[1]||setMatch[2]))):1;
+  if(/bathroom vanity|sink unit|washbasin|fitted kitchen|garden shed|pergola|gazebo|\btrampoline\b|mattress only/.test(t))return null;
+  if(/dressing table|makeup table|make up table|vanity table|makeup vanity|vanity desk/.test(t))return pick(/mirror|led light|lighted|lighting/.test(t)?'dressing-mirror':'desk');
+  if(/play kitchen|toy kitchen|mud kitchen/.test(t))return pick('play-kitchen');
+  if(/wardrobe|armoire|\bpax\b|\bplatsa\b/.test(t)){
+   if(/sliding/.test(t))return pick('wardrobe-sliding');
+   if(/\b(?:4|four|5|five|6|six|7|seven|8|eight) ?doors?/.test(t))return pick('wardrobe-4');
+   if(/\b(?:3|three) ?doors?/.test(t))return pick('wardrobe-3');
+   if(/\b(?:2|two) ?doors?/.test(t))return pick('wardrobe-2');
+   return pick('wardrobe-config');
+  }
+  if(/ottoman|gas lift|storage bed|bed frame.*storage|bed.*storage drawers/.test(t)&&/bed/.test(t))return pick('storage-bed');
+  if(/bunk bed|high sleeper|loft bed|mid sleeper/.test(t))return pick('bunk-bed');
+  if(/day bed|daybed|trundle bed/.test(t))return pick('day-bed');
+  if(/cot bed|\bcot\b|toddler bed|crib/.test(t))return pick('cot');
+  if(/sofa bed|futon/.test(t))return pick('sofa');
+  if(/bedside|nightstand/.test(t))return pick('small-unit',setQty);
+  if(/bed frame|bedstead|platform bed|double bed|single bed|king size bed|super king bed|divan bed/.test(t))return pick('bed');
+  if(/shoe cabinet|shoe storage|shoe rack|shoe organiser/.test(t))return pick('shoe-storage');
+  if(/filing cabinet|office storage|office cabinet/.test(t))return pick('office-storage');
+  if(/chest of (?:\d{1,2} )?drawers|drawer chest|drawers chest|dresser|\b\d+ drawer (?:chest|unit|dresser)/.test(t)){
+   const m=t.match(/\b(\d{1,2}) ?drawers?\b/);
+   const n=m?Number(m[1]):4;
+   return pick(n<=2?'drawer-small':n<=4?'drawer-medium':n<=6?'drawer-large':'drawer-xl');
+  }
+  if(/garden storage box|outdoor storage box|deck box|cushion box/.test(t))return pick('garden-box');
+  if(/garden furniture set|outdoor furniture set|patio set|rattan set|garden sofa set/.test(t))return pick('garden-set');
+  if(/dining set|dining table.*chairs|table and \d+ chairs|table with \d+ chairs/.test(t)){
+   const n=t.match(/\b(\d{1,2}) chairs?\b/);
+   if(n&&Number(n[1])<=12)return {...pick('dining-set'),price:55+40*Number(n[1])};
+   return pick('dining-set');
+  }
+  if(/dining table|kitchen table|garden table/.test(t))return pick(/extend/.test(t)?'extend-table':'dining-table');
+  if(/coffee table|side table|end table|nest of tables|occasional table/.test(t))return pick('coffee-table',setQty);
+  if(/tv (?:unit|stand|cabinet|bench)|media (?:unit|console|cabinet)|entertainment unit|\bbesta\b/.test(t))return pick('tv-unit');
+  if(/sideboard|buffet|credenza|console table/.test(t))return pick('sideboard');
+  if(/display cabinet|glass cabinet|curio cabinet|china cabinet/.test(t))return pick('display-cabinet');
+  if(/kitchen island|kitchen trolley|utility trolley/.test(t))return pick('kitchen-island');
+  if(/desk|workstation|computer table|gaming table|writing table/.test(t))return pick('desk');
+  if(/bookcase|bookshelf|shelving unit|cube storage|\bkallax\b|\bbilly\b|\beket\b/.test(t))return pick(/16 cube|12 cube|4 x 4|large shelving/.test(t)?'large-shelf':'bookcase');
+  if(/room divider|folding screen/.test(t))return pick('room-divider');
+  if(/bench|blanket box|toy box|storage ottoman/.test(t))return pick('bench');
+  if(/dining chair|office chair|gaming chair|bar stool|counter stool|armchair|rocking chair|garden chair|\bchair\b/.test(t))return pick('chair',setQty);
+  if(/sofa|couch|settee|loveseat/.test(t))return pick('sofa');
+  if(/cabinet|storage unit|toy storage|cupboard|wardrobe organiser/.test(t))return pick('cabinet');
+  return null;
+ };
+ return classifyText(raw)||(!raw||!/access denied|not confidently identified|captcha|product link needed/i.test(raw)?classifyText(secondary):null);
+}
+function legacyGuide(data){return estimateFurniture(data)?.price??null;}
 function asLookupResult(raw,endpoint,url){
  const legacy=endpoint==='recognise-furniture';
- const recognised=raw?.identified===true;
- // Existing function is still useful for retailer product names / pictures,
- // but only v2 provides an independently verified signed booking price.
- return {...raw,url,source:raw?.source||raw?.retailer||(legacy?'original retailer lookup':'retailer lookup'),
-  unitPrice:legacy?(recognised?legacyGuide(raw):null):raw?.unitPrice,
-  quoteToken:legacy?null:raw?.quoteToken||null,
-  manualReview:legacy||!!raw?.manualReview,
-  provisionalOnly:legacy||!raw?.quoteToken};
+ if(!legacy)return {...raw,url,source:raw?.source||raw?.retailer||'Retailer lookup'};
+ // The old function may identify a title even if its own narrower matcher rejects it.
+ const estimate=estimateFurniture({title:raw?.title,type:raw?.identified?raw?.type:''});
+ const goodTitle=typeof raw?.title==='string'&&raw.title.trim().length>7&&
+   !/not confidently identified|product link needed|access denied|captcha|manual quote|forbidden/i.test(raw.title);
+ return {...raw,url,identified:!!estimate||raw?.identified===true||goodTitle,
+  source:raw?.retailer||'Retailer product details',type:estimate?.type||raw?.type||'Furniture assembly',
+  unitPrice:estimate?.price??null,quoteToken:null,manualReview:true,provisionalOnly:true};
 }
 function showResult(data,qty){
  const el=$('productResult');el.hidden=false;setManualFallback(false);
@@ -534,12 +605,12 @@ function showResult(data,qty){
  const review=!signed||!!data.manualReview;
  const product={kind:signed?'product':'manual',url:data.url||getLink($('productLink').value),
   title:data.title||'Furniture item — manual review',image:data.image||'',imageOptions:[...new Set([data.image,...(Array.isArray(data.images)?data.images:[])].filter(Boolean))],qty,
-  type:data.type||'Assembly estimate',unitPrice:signed?price:null,guidePrice:!signed?price:null,
+  type:data.type||'Assembly estimate',source:data.source||'Product link',unitPrice:signed?price:null,guidePrice:!signed?price:null,
   manualReview:review,quoteToken:signed?data.quoteToken:null,details:$('linkDetails').value.trim()};
  lastRecognised=product;
  const note=signed?(review?'Starting estimate — manual confirmation needed.':'Estimated assembly labour, subject to confirmation.'):
-   price!==null?'Guide only. We will confirm this item’s price before booking.':'Price to be confirmed manually.';
- const priceText=signed?money(price*qty):(price!==null?'Guide '+money(price*qty):'Manual quote');
+   price!==null?'Estimated assembly labour only. Final price and any callout are confirmed by us.':'Select a furniture type below for an approximate labour price, or add it for manual confirmation.';
+ const priceText=signed?money(price*qty):(price!==null?'Approx. '+money(price*qty):'Choose furniture type');
  const qtyText=price!==null?`${qty} × ${money(price)}`:'';
  el.innerHTML=`${productImage(product.imageOptions.length?product.imageOptions:product.image)}<div class="product-result-main"><div class="product-result-title">${escapeHTML(product.title)}</div><div class="product-result-sub">${escapeHTML(product.type)} · ${escapeHTML(data.source||'Product link')}</div><div class="result-price">${escapeHTML(priceText)} <small>${escapeHTML(qtyText)}</small></div><div class="product-result-sub">${escapeHTML(note)}</div><div class="result-buttons"><button type="button" id="addRecognised" class="button button-orange">Add to basket +</button></div></div>`;
  $('addRecognised').addEventListener('click',()=>{
@@ -636,137 +707,132 @@ function duskFromLink(url){
   source:'DUSK product link (provisional)',url};
 }
 
-/* IKEA product links contain both a product name and article number.
-   Return a provisional guide immediately, even when Supabase is unreachable.
-   Never invent a photograph or quote a complex configuration as a fixed price. */
-function ikeaFromLink(url){
- let u;
- try{u=new URL(url)}catch{return null;}
- if(!/^(?:www\.)?ikea\.com$/i.test(u.hostname))return null;
- let path;
- try{path=decodeURIComponent(u.pathname)}catch{return null;}
- const match=path.match(/^\/gb\/en\/p\/([a-z0-9-]{3,220})-s?(\d{8})\/?$/i);
- if(!match)return null;
- const words=match[1].split('-').filter(Boolean);
- const family=words.shift().toUpperCase();
- const title='IKEA '+family+(words.length?' '+words.join(' '):'');
- const guide=legacyGuide({title,type:title});
- return {ok:true,retailer:'IKEA',identified:true,title,image:'',
-  type:Number.isFinite(guide)?'Furniture assembly':'Manual estimate',
-  unitPrice:Number.isFinite(guide)?guide:null,quoteToken:null,
-  manualReview:true,source:'IKEA product link (provisional)',productCode:match[2],url};
+/* Product-name extraction for common UK retailers. Opaque product numbers
+   require fetched metadata or a customer-selected category, never a guessed price. */
+function retailerFromLink(url){
+ let u;try{u=new URL(url)}catch{return null;}
+ const host=u.hostname.toLowerCase().replace(/^www\./,'');
+ const brands={'ikea.com':'IKEA','dusk.com':'DUSK','argos.co.uk':'Argos','wayfair.co.uk':'Wayfair','amazon.co.uk':'Amazon','dunelm.com':'Dunelm','johnlewis.com':'John Lewis','habitat.co.uk':'Habitat','therange.co.uk':'The Range','next.co.uk':'Next','very.co.uk':'Very','diy.com':'B&Q','furniturevillage.co.uk':'Furniture Village','dreams.co.uk':'Dreams','oakfurnitureland.co.uk':'Oak Furnitureland','homebase.co.uk':'Homebase','lauraashley.com':'Laura Ashley'};
+ let path;try{path=decodeURIComponent(u.pathname)}catch{return null;}
+ const retailer=brands[host];if(!retailer)return null;
+ let slug='',code='';
+ if(host==='ikea.com'){
+  const m=path.match(/^\/gb\/en\/p\/([a-z0-9-]{3,220})-s?(\d{8})\/?$/i);
+  if(!m)return null;slug=m[1];code=m[2];
+ }else if(host==='dusk.com'){
+  const m=path.match(/^\/products\/([a-z0-9-]{3,220})\/?$/i);if(!m)return null;slug=m[1];
+ }else if(host==='wayfair.co.uk'){
+  const m=path.match(/\/pdp\/([^/]+?)(?:\.html)?\/?$/i);if(!m)return null;slug=m[1].replace(/-[a-z]{1,6}\d{5,}$/i,'');
+ }else if(host==='amazon.co.uk'){
+  const m=path.match(/^\/([^/]+)\/dp\/([a-z0-9]{10})(?:\/|$)/i);if(!m)return null;slug=m[1];code=m[2];
+ }else if(host==='johnlewis.com'){
+  const m=path.match(/\/([^/]+)\/p(\d{4,})\/?$/i);if(!m)return null;slug=m[1];code=m[2];
+ }else{
+  // Named product routes or named product slugs ending in an article number.
+  const parts=path.split('/').filter(Boolean);
+  if(/(?:^|\/)(?:category|categories|search|collections|browse)(?:\/|$)/i.test(path))return null;
+  if(/\/(?:product|products|p|pdp)\//i.test(path)){
+   const marker=parts.findIndex(x=>/^(product|products|p|pdp)$/i.test(x));
+   slug=parts.slice(marker+1).find(x=>/[a-z]{3,}/i.test(x)&&x.includes('-'))||'';
+  }else if(parts.length&&/[-_]\d{5,}(?:\.html)?$/i.test(parts.at(-1)))slug=parts.at(-1);
+ }
+ slug=slug.replace(/\.html?$/i,'').replace(/[-_]\d{5,}$/,'').replace(/[-_]+/g,' ').trim();
+ if(!slug||slug.length<4)return null;
+ if(host==='ikea.com'){const words=slug.split(' ');slug=words.shift().toUpperCase()+' '+words.join(' ');}
+ else slug=slug.charAt(0).toUpperCase()+slug.slice(1);
+ const title=retailer+' '+slug.trim();
+ const estimate=estimateFurniture({title});
+ // A name with no clear type can still be checked remotely or selected by the customer.
+ const image=host==='dusk.com'&&path.toLowerCase().includes('posy-bobbin-6-drawer-chest-light-wood')?
+  'https://dusk.com/cdn/shop/files/posy-6-drawer-chest-light-wood-2698649-lifestyle.jpg?v=1788275690&width=1946':'';
+ return {ok:true,retailer,identified:true,title,image,type:estimate?.type||'Furniture assembly',
+  unitPrice:estimate?.price??null,quoteToken:null,manualReview:true,source:retailer+' product link (provisional)',productCode:code,url};
 }
-let ikeaLookupSequence=0;
-async function enrichIkeaProduct(local,sequence){
- const url=local.url;
- const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),12000);
- const isCurrent=()=>sequence===ikeaLookupSequence&&lastRecognised?.url===url&&getLink($('productLink').value)===url;
+let lookupSequence=0;
+let activeLookupController=null;
+function currentLookup(url,sequence){return sequence===lookupSequence&&getLink($('productLink').value)===url;}
+function usefulRemoteTitle(title){return typeof title==='string'&&title.length>7&&!/not confidently identified|product link needed|access denied|captcha|forbidden|manual quote|shop online|just a moment/i.test(title);}
+function remoteMatchesLocal(local,remote){
+ if(!local)return true;
+ const a=normaliseFurniture(local.title),b=normaliseFurniture(remote.title);
+ if(local.retailer==='IKEA')return b.includes(a.split(' ')[1]);
+ const stop=new Set(['white','black','grey','gray','with','the','and','for','from','furniture','wood','wooden','cm','in','product']);
+ const words=a.replace(normaliseFurniture(local.retailer),'').split(' ').filter(x=>x.length>2&&!stop.has(x));
+ const meaningful=words.filter(x=>b.includes(x));
+ return meaningful.length>=Math.min(2,words.length)||(!words.length&&!!estimateFurniture(remote));
+}
+async function enrichLinkedProduct(url,local,sequence){
+ if(!config.SUPABASE_URL)return;
+ const controller=new AbortController();activeLookupController=controller;
+ let timeout;
  try{
-  const remote=await fetchLookup('recognise-furniture',url,controller.signal);
-  if(remote.identified){
-   const photos=[remote.image,...(Array.isArray(remote.images)?remote.images:[])].filter(Boolean);
-   const family=local.title.split(' ')[1];
-   const verifiedTitle=typeof remote.title==='string'&&remote.title.toUpperCase().includes(family)&&
-      !/access denied|captcha|not confidently|product link needed/i.test(remote.title);
-   // Do not reprice items after they have been added to the basket.
-   if(verifiedTitle){
-    let changed=false;
-    for(const item of basket)if(item.url===url&&item.title===local.title){item.title=remote.title;changed=true;}
-    if(changed){store();renderBasket();}
-   }
-   if(photos.length)displayPhotoOnly(url,photos);
-   if(isCurrent()){
-    const guide=Number.isFinite(local.unitPrice)?local.unitPrice:remote.unitPrice;
-    showResult({...local,title:verifiedTitle?remote.title:local.title,
-     type:remote.type||local.type,image:photos[0]||'',images:photos,
-     unitPrice:Number.isFinite(guide)?guide:null,
-     source:verifiedTitle?'IKEA product details (provisional)':local.source},countQty('linkQty'));
-    setLookupStatus(photos.length?
-     'IKEA item identified. Add it to your basket; we will confirm the final price.':
-     'IKEA link recognised. A product photo is unavailable; we will confirm the details.','success');
-   }
-  }else if(isCurrent()){
-   setLookupStatus('IKEA link recognised. Add it for a guide estimate or manual quote.','success');
+  const remote=await Promise.race([fetchLookup('recognise-furniture',url,controller.signal),new Promise((_,reject)=>{timeout=setTimeout(()=>{controller.abort();reject(new Error('Product lookup timed out'));},10000);})]);
+  if(!remote.identified||!usefulRemoteTitle(remote.title)||!remoteMatchesLocal(local,remote)){
+   if(currentLookup(url,sequence)&&!local?.unitPrice)setLookupStatus('Choose the furniture type below for a guide estimate.','');
+   return;
   }
+  const photos=[remote.image,...(Array.isArray(remote.images)?remote.images:[])].map(getLink).filter(Boolean);
+  // A photo from a successful retailer lookup can also be attached to a previously added item.
+  if(photos.length)displayPhotoOnly(url,photos);
+  if(!currentLookup(url,sequence))return;
+  // Do not replace a guide the customer has already been shown with a different amount.
+  const effective=Number.isFinite(local?.unitPrice)?local.unitPrice:remote.unitPrice;
+  const result={...remote,url,title:remote.title||local?.title,unitPrice:Number.isFinite(effective)?effective:null,
+   type:local?.unitPrice?local.type:remote.type,source:'Retailer product details (provisional)',
+   image:photos[0]||local?.image||'',images:photos,identified:true,quoteToken:null,manualReview:true};
+  showResult(result,countQty('linkQty'));
+  if(!result.unitPrice)setManualFallback(true);
+  setLookupStatus(result.unitPrice?'Product identified. Approximate labour estimate — final price confirmed by us.':'Product found. Choose the furniture type for an approximate price.','success');
+  if(!result.image)void enrichProductImage(url);
  }catch(err){
-  console.info('IKEA background lookup unavailable; keeping the provisional result.');
-  if(isCurrent())setLookupStatus('IKEA link recognised. Add it to your basket; a product photo is temporarily unavailable.','success');
- }finally{clearTimeout(timeout);}
+  console.info('Background product lookup unavailable; existing guide kept.');
+  if(currentLookup(url,sequence)&&!local?.unitPrice)setLookupStatus('Product details are unavailable. Choose the furniture type for an instant guide estimate.','');
+ }finally{clearTimeout(timeout);if(activeLookupController===controller)activeLookupController=null;}
 }
-
 async function lookup(event){
- event.preventDefault();if(lookupBusy)return;
+ event.preventDefault();
  const url=getLink($('productLink').value);
  if(!url){setLookupStatus('Please paste a complete HTTPS product link.','error');return;}
- const qty=countQty('linkQty');$('productResult').hidden=true;lastRecognised=null;setManualFallback(false);lookupBusy=true;
- $('analyseBtn').disabled=true;$('analyseBtn').textContent='Checking product…';
- const ikea=ikeaFromLink(url);
- if(ikea){
-  const sequence=++ikeaLookupSequence;
-  showResult(ikea,qty);
-  setLookupStatus('IKEA link recognised. Add it to your basket; we will confirm the exact item and price.','success');
-  lookupBusy=false;$('analyseBtn').disabled=false;
-  $('analyseBtn').innerHTML='Check my item <span aria-hidden="true">↗</span>';
-  if(config.SUPABASE_URL)void enrichIkeaProduct(ikea,sequence);
-  return;
+ if(activeLookupController)activeLookupController.abort();
+ const sequence=++lookupSequence;
+ const qty=countQty('linkQty');
+ $('productResult').hidden=true;lastRecognised=null;setManualFallback(false);
+ $('guideCategory').value='';
+ const local=retailerFromLink(url);
+ if(local){
+  showResult(local,qty);
+  if(!local.unitPrice)setManualFallback(true);
+  setLookupStatus(local.unitPrice?'Product link recognised. Approximate labour estimate — final price confirmed by us.':'Product link recognised. Select the furniture type for a guide estimate.','success');
+  // DUSK retains its independent photo service; other retailers enrich from their metadata.
+  if(local.retailer==='DUSK'&&local.unitPrice)void enrichProductImage(url);
+  else void enrichLinkedProduct(url,local,sequence);
+ }else{
+  // Even an opaque retailer SKU need not hold up the customer.
+  setManualFallback(true);
+  setLookupStatus('Checking the product details… You can also select the furniture type below.','');
+  if(config.SUPABASE_URL)void enrichLinkedProduct(url,null,sequence);
+  else setLookupStatus('Choose a furniture type for an instant guide estimate.','');
  }
- // DUSK can be recognised from its URL immediately, without holding the form up for a photo.
- // The separate image function runs in the background and never blocks another item.
- const dusk=duskFromLink(url);
- if(dusk){
-  if(dusk.identified){
-   showResult(dusk,qty);
-   setLookupStatus('Furniture identified. Add it to your basket; the guide price will be confirmed.','success');
-   if(config.SUPABASE_URL)void enrichProductImage(url);
-  }else{
-   showManualLookupFailure('We couldn’t identify this DUSK item. Add its link for a manual quote.');
-  }
-  lookupBusy=false;$('analyseBtn').disabled=false;
-  $('analyseBtn').innerHTML='Check my item <span aria-hidden="true">↗</span>';
-  return;
- }
- // Original IKEA and other retailers: existing working flow, kept unchanged.
- if(!config.SUPABASE_URL){showManualLookupFailure('Product checking is temporarily unavailable. You can still add the link for a manual quote.');lookupBusy=false;$('analyseBtn').disabled=false;$('analyseBtn').innerHTML='Check my item <span aria-hidden="true">↗</span>';return;}
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),34000);
- setLookupStatus('Checking your product link…');
- let found=null;let errors=[];
- try{
-  for(const endpoint of ['recognise-furniture']){
-   if(controller.signal.aborted)break;
-   try{
-    const res=await fetchLookup(endpoint,url,controller.signal);
-    found=combineLookup(found,res);
-    if(found&&(found.identified||found.image||found.title)){
-     if(getLink($('productLink').value)!==url)return;
-     if(found.identified)showResult(found,qty);
-     if(found.quoteToken&&found.identified&&found.image){
-      setLookupStatus('Product identified. Check the assembly estimate and add it to your basket.','success');
-      break;
-     }
-     setLookupStatus(found.identified?'Product found. Checking the latest estimate and image…':'Product details found. Checking another source for a clearer result…');
-    }
-   }catch(e){errors.push(e.message||String(e));console.warn('Product lookup '+endpoint+' unavailable:',e.message||e);}
-  }
-  if(getLink($('productLink').value)!==url)return;
-  if(found?.identified){
-   showResult(found,qty);
-   setLookupStatus(found.quoteToken?'Product identified. Add it to your basket.':'Product identified. Add it to your basket; we’ll confirm the guide price before booking.','success');
-  }else{
-   showManualLookupFailure('We couldn’t identify this product automatically. Add its link for a manual quote.');
-  }
-  // Non-blocking photo attempt for Argos/Wayfair/Amazon only; IKEA remains untouched.
-  if(lastRecognised&&!lastRecognised.image)void enrichProductImage(url);
- }finally{
-  clearTimeout(timeout);lookupBusy=false;$('analyseBtn').disabled=false;
-  $('analyseBtn').innerHTML='Check my item <span aria-hidden="true">↗</span>';
- }
+ lookupBusy=false;$('analyseBtn').disabled=false;
+ $('analyseBtn').innerHTML='Check my item <span aria-hidden="true">↗</span>';
+}
+function chooseGuideCategory(){
+ const url=getLink($('productLink').value);
+ const estimate=guideByKey($('guideCategory').value);
+ if(!url||!estimate){alert('Choose a furniture type to see an approximate estimate.');return;}
+ if(activeLookupController)activeLookupController.abort();
+ ++lookupSequence;
+ const title=lastRecognised?.url===url?lastRecognised.title:(retailerFromLink(url)?.title||estimate.type);
+ showResult({identified:true,url,title,type:estimate.type,unitPrice:estimate.price,quoteToken:null,manualReview:true,
+  source:'Furniture type selected by customer',image:lastRecognised?.url===url?lastRecognised.image:''},countQty('linkQty'));
+ setLookupStatus('Approximate labour estimate. We will check the actual item and confirm the final price.','success');
 }
 function manualLink(){
  const url=getLink($('productLink').value);
  if(!url){setLookupStatus('Paste a valid HTTPS product link before adding it to your basket.','error');$('productLink').focus();return;}
- const title='Furniture item — to be checked';
- if(add({kind:'manual',title,url,qty:countQty('linkQty'),details:$('linkDetails').value.trim(),unitPrice:null,manualReview:true,image:''},false))clearLinkAfterAdd();
+ const current=lastRecognised?.url===url?lastRecognised:null;
+ const title=current?.title||retailerFromLink(url)?.title||'Furniture item — to be checked';
+ if(add({kind:'manual',title,url,qty:countQty('linkQty'),details:$('linkDetails').value.trim(),unitPrice:null,manualReview:true,image:current?.image||''},false))clearLinkAfterAdd();
 }
 function openBasket(){
  $('basketOverlay').hidden=false;$('basketDrawer').classList.add('open');$('basketDrawer').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
@@ -783,7 +849,7 @@ function basketItemPriceHTML(x){
  return money(x.unitPrice*x.qty);
 }
 function renderBasket(){
- const t=totals();$('basketCount').textContent=String(t.count);$('mobileCount').textContent=`${t.count} ${t.count===1?'job':'jobs'}`;$('mobileTotal').textContent=t.count?(t.unknown?(t.subtotal>0?`${money(t.total)} + items to quote`:'Price to be confirmed'):money(t.total)):'Your basket is empty';
+ const t=totals();$('basketCount').textContent=String(t.count);$('mobileCount').textContent=`${t.count} ${t.count===1?'job':'jobs'}`;$('mobileTotal').textContent=t.count?(t.estimatedLabour>0?`${t.guideSubtotal?'Approx. ':''}${money(t.total)}${t.unpriced?' + items to quote':''}`:'Price to be confirmed'):'Your basket is empty';
  const list=$('basketItems');list.innerHTML='';
  if(!basket.length){list.innerHTML='<div class="basket-empty"><strong>Your basket is empty</strong>Add a product link or choose a job to get started.</div>';}else{
   for(const x of basket){
@@ -799,7 +865,7 @@ function renderBasket(){
    list.append(row);
   }
  }
- $('basketTotals').innerHTML=t.count?`<div class="total-line"><span>Listed work subtotal</span><strong>${money(t.subtotal)}</strong></div><div class="total-line"><span>Callout fee${t.subtotal===0?' (pending)':''}</span><strong>${t.subtotal===0&&t.unknown?'To confirm':money(t.callout)}</strong></div><div class="total-line"><span>Travel</span><strong>Included</strong></div><div class="total-line final"><span>Current estimate</span><strong>${t.unknown&&t.subtotal===0?"To confirm":money(t.total)}</strong></div><p class="total-note">${t.unknown?'Some items still need a manual price. The final total and callout fee will be confirmed after review. ':'All totals are estimates until confirmed by Fox Fix & Finish.'}</p>`:'';
+ $('basketTotals').innerHTML=t.count?`<div class="total-line"><span>Listed work subtotal</span><strong>${money(t.subtotal)}</strong></div>${t.guideSubtotal?`<div class="total-line"><span>Estimated furniture labour</span><strong>${money(t.guideSubtotal)}</strong></div>`:''}<div class="total-line"><span>${t.unknown?'Provisional callout':'Callout fee'}</span><strong>${t.estimatedLabour===0?'To confirm':money(t.callout)}</strong></div><div class="total-line"><span>Travel</span><strong>Included</strong></div><div class="total-line final"><span>${t.guideSubtotal?'Approximate total':'Current estimate'}</span><strong>${t.estimatedLabour===0?'To confirm':money(t.total)}</strong></div><p class="total-note">${t.unpriced?'Some items still need a quote. ':''}${t.unknown?'Guide prices and callout are provisional and will be confirmed after review.':'All totals are estimates until confirmed by Fox Fix & Finish.'}</p>`:'';
  $('checkout').hidden=!t.count;
  $('submitBooking').disabled=!t.count;
 }
@@ -812,9 +878,8 @@ function fallbackMessage(form){
   return `${x.qty} × ${x.title} — ${figure}${x.url?'\n'+x.url:''}${x.details?'\nNotes: '+x.details:''}`;
  }).join('\n\n');
  const total=totals();
- const summary=`Known work subtotal: ${money(total.subtotal)}
-`;
- return `Hi Fox Fix & Finish, I'd like to request a booking.\n\n${entries}\n\n${summary}Provisional callout: ${money(total.callout)}\nCurrent known estimate: ${total.unknown&&total.subtotal===0?'To confirm':money(total.total)}${total.unknown?' + manual items to quote':''}\n\nName: ${form.get('name')||''}\nPhone: ${form.get('phone')||''}\nEmail: ${form.get('email')||''}\nPostcode: ${form.get('postcode')||''}\nPreferred date/time: ${form.get('preferredDate')||'Flexible'} / ${form.get('preferredTime')||'Flexible'}\nContact by: ${form.get('contactMethod')||''}\nNotes: ${form.get('notes')||''}\n\nPlease review and confirm the final price and availability.`;
+ const summary=`Known work subtotal: ${money(total.subtotal)}\n${total.guideSubtotal?'Estimated furniture labour: '+money(total.guideSubtotal)+'\n':''}`;
+ return `Hi Fox Fix & Finish, I'd like to request a booking.\n\n${entries}\n\n${summary}Provisional callout: ${total.estimatedLabour===0?'To confirm':money(total.callout)}\nApproximate estimate: ${total.estimatedLabour===0?'To confirm':money(total.total)}${total.unpriced?' + manual items to quote':''}${total.unknown?' (subject to confirmation)':''}\n\nName: ${form.get('name')||''}\nPhone: ${form.get('phone')||''}\nEmail: ${form.get('email')||''}\nPostcode: ${form.get('postcode')||''}\nPreferred date/time: ${form.get('preferredDate')||'Flexible'} / ${form.get('preferredTime')||'Flexible'}\nContact by: ${form.get('contactMethod')||''}\nNotes: ${form.get('notes')||''}\n\nPlease review and confirm the final price and availability.`;
 }
 function setFeedback(text,kind){$('bookingFeedback').textContent=text;$('bookingFeedback').className='booking-feedback '+(kind||'');}
 function contactButtonLabel(method){
@@ -859,7 +924,15 @@ function initTurnstile(){if(!config.TURNSTILE_SITE_KEY)return;const el=$('turnst
 function init(){
  initSelect('assemblySelect','assembly');initSelect('mountSelect','mounting');
  $('lookupForm').addEventListener('submit',lookup);$('manualLinkBtn').addEventListener('click',manualLink);
+ for(const [key,[label,price]] of Object.entries(GUIDE_TYPES)){const option=document.createElement('option');option.value=key;option.textContent=label+' — approx. '+money(price);$('guideCategory').append(option);}
+ $('guideCategoryBtn').addEventListener('click',chooseGuideCategory);
  $('productLink').addEventListener('input',invalidateLinkResult);
+ $('linkQty').addEventListener('input',()=>{
+  if(!lastRecognised||getLink($('productLink').value)!==lastRecognised.url)return;
+  const x=lastRecognised, price=x.unitPrice??x.guidePrice;
+  showResult({...x,identified:true,unitPrice:price,images:x.imageOptions},countQty('linkQty'));
+  if(!Number.isFinite(price))setManualFallback(true);
+ });
  $('assemblyAdd').addEventListener('click',()=>addCatalogue('assemblySelect','assemblyQty'));
  $('mountAdd').addEventListener('click',()=>addCatalogue('mountSelect','mountQty'));
  $('otherAdd').addEventListener('click',()=>{const s=$('otherDetails').value.trim();if(s.length<8){alert('Please describe the job in a little more detail.');$('otherDetails').focus();return;}add({kind:'manual',title:'Other handyman work',details:s,qty:1,unitPrice:null,manualReview:true});$('otherDetails').value='';});
